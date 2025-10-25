@@ -1,0 +1,52 @@
+# FastAPI and web framework dependencies
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Kafka and streaming
+kafka-python==2.0.2
+aiokafka==0.8.11
+
+# Database and storage
+clickhouse-driver==0.2.6
+aioredis==2.0.1
+
+# HTTP client for external services
+httpx==0.25.2
+aiohttp==3.9.1
+
+# Validation and serialization
+jsonschema==4.20.0
+email-validator==2.1.0
+
+# Security and authentication
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# Observability and monitoring
+opentelemetry-api==1.21.0
+opentelemetry-sdk==1.21.0
+opentelemetry-instrumentation-fastapi==0.42b0
+opentelemetry-instrumentation-kafka-python==0.42b0
+opentelemetry-instrumentation-clickhouse-driver==0.42b0
+opentelemetry-exporter-prometheus==1.12.0rc1
+
+# Utilities
+python-dateutil==2.8.2
+pytz==2023.3
+uuid==1.30
+
+# Development and testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+httpx==0.25.2
+pytest-mock==3.12.0
+
+# Code quality
+black==23.11.0
+isort==5.12.0
+flake8==6.1.0
+mypy==1.7.1

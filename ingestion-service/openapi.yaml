@@ -1,0 +1,454 @@
+openapi: 3.0.3
+info:
+  title: Cognifyve Metric Layer - Ingestion Service
+  description: |
+    Event ingestion API for analytics pipeline.
+    
+    This service provides endpoints for ingesting analytics events with validation,
+    tenant context, PII masking, and Kafka streaming.
+    
+    ## Authentication
+    
+    All endpoints require API key authentication via Bearer token in the Authorization header.
+    
+    ## Event Schema
+    
+    Events follow a canonical envelope format with required fields:
+    - `event_id`: Unique identifier (UUID v4)
+    - `tenant_id`: Tenant identifier
+    - `timestamp`: Event timestamp (ISO 8601)
+    - `event_type`: Type of event
+    - `identity`: User identity information
+    - `properties`: Event-specific properties
+    
+    ## Rate Limiting
+    
+    API calls are rate limited to 1000 requests per minute per API key.
+    
+    ## PII Protection
+    
+    Sensitive fields (email, phone, etc.) are automatically masked for privacy protection.
+  version: 0.1.0
+  contact:
+    name: Cognifyve Support
+    email: support@cognifyve.com
+  license:
+    name: Proprietary
+    url: https://cognifyve.com/license
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://api.cognifyve.com
+    description: Production server
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health Check
+      description: Check the health status of the ingestion service
+      operationId: healthCheck
+      tags:
+        - Health
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: healthy
+                timestamp: "2025-01-26T10:00:00Z"
+                service: ingestion-service
+                version: "0.1.0"
+
+  /events:
+    post:
+      summary: Ingest Single Event
+      description: |
+        Ingest a single analytics event.
+        
+        The event will be validated, tenant access verified, PII masked,
+        and streamed to Kafka for processing.
+      operationId: ingestEvent
+      tags:
+        - Events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+            examples:
+              user_signup:
+                summary: User Signup Event
+                value:
+                  event_id: "550e8400-e29b-41d4-a716-446655440000"
+                  tenant_id: "tenant-A"
+                  timestamp: "2025-01-26T10:00:00Z"
+                  event_type: "user_signup"
+                  identity:
+                    user_id: "u-123"
+                    email: "alice@example.com"
+                    device_id: "d-456"
+                  properties:
+                    plan: "premium"
+                    channel: "web"
+                    referrer: "google"
+              user_active:
+                summary: User Active Event
+                value:
+                  event_id: "550e8400-e29b-41d4-a716-446655440001"
+                  tenant_id: "tenant-A"
+                  timestamp: "2025-01-26T10:30:00Z"
+                  event_type: "user_active"
+                  identity:
+                    user_id: "u-123"
+                    device_id: "d-456"
+                  properties:
+                    session_duration: 1800
+                    page_views: 15
+                    device_type: "desktop"
+              payment_completed:
+                summary: Payment Completed Event
+                value:
+                  event_id: "550e8400-e29b-41d4-a716-446655440002"
+                  tenant_id: "tenant-A"
+                  timestamp: "2025-01-26T11:00:00Z"
+                  event_type: "payment_completed"
+                  identity:
+                    user_id: "u-123"
+                  properties:
+                    amount: 29.99
+                    currency: "USD"
+                    payment_method: "credit_card"
+                    subscription_type: "monthly"
+      responses:
+        '201':
+          description: Event successfully ingested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+              example:
+                event_id: "550e8400-e29b-41d4-a716-446655440000"
+                status: "accepted"
+                timestamp: "2025-01-26T10:00:00Z"
+                trace_id: "trace-123"
+        '400':
+          description: Invalid event data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Invalid event data"
+                detail: "event_id must be a valid UUID v4"
+                timestamp: "2025-01-26T10:00:00Z"
+        '401':
+          description: Unauthorized - Invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - Access denied for tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too Many Requests - Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /events/batch:
+    post:
+      summary: Ingest Multiple Events
+      description: |
+        Ingest multiple events in a single request.
+        
+        Events are processed in parallel and results are returned for each event.
+        Maximum batch size is 100 events.
+      operationId: ingestEventsBatch
+      tags:
+        - Events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/Event'
+              maxItems: 100
+            example:
+              - event_id: "550e8400-e29b-41d4-a716-446655440000"
+                tenant_id: "tenant-A"
+                timestamp: "2025-01-26T10:00:00Z"
+                event_type: "user_signup"
+                identity:
+                  user_id: "u-123"
+                  email: "alice@example.com"
+                properties:
+                  plan: "premium"
+              - event_id: "550e8400-e29b-41d4-a716-446655440001"
+                tenant_id: "tenant-A"
+                timestamp: "2025-01-26T10:30:00Z"
+                event_type: "user_active"
+                identity:
+                  user_id: "u-123"
+                properties:
+                  session_duration: 1800
+      responses:
+        '201':
+          description: Batch processing completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchEventResponse'
+              example:
+                processed: 2
+                failed: 0
+                results:
+                  successful:
+                    - event_id: "550e8400-e29b-41d4-a716-446655440000"
+                      status: "accepted"
+                    - event_id: "550e8400-e29b-41d4-a716-446655440001"
+                      status: "accepted"
+                  failed: []
+                trace_id: "trace-123"
+        '400':
+          description: Invalid batch data or batch size exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - Invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API Key
+      description: |
+        API key authentication. Include your API key in the Authorization header:
+        `Authorization: Bearer your-api-key`
+
+  schemas:
+    Event:
+      type: object
+      required:
+        - event_id
+        - tenant_id
+        - timestamp
+        - event_type
+        - identity
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Unique event identifier (UUID v4)
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        tenant_id:
+          type: string
+          description: Tenant identifier
+          pattern: "^[a-zA-Z0-9_-]+$"
+          example: "tenant-A"
+        timestamp:
+          type: string
+          format: date-time
+          description: Event timestamp in ISO 8601 format
+          example: "2025-01-26T10:00:00Z"
+        event_type:
+          type: string
+          description: Type of event
+          pattern: "^[a-zA-Z0-9_]+$"
+          example: "user_signup"
+        identity:
+          type: object
+          description: User identity information
+          required:
+            - user_id
+          properties:
+            user_id:
+              type: string
+              description: Unique user identifier
+              example: "u-123"
+            email:
+              type: string
+              format: email
+              description: User email address (will be masked)
+              example: "alice@example.com"
+            device_id:
+              type: string
+              description: Device identifier
+              example: "d-456"
+          additionalProperties: true
+        properties:
+          type: object
+          description: Event-specific properties
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
+          example:
+            plan: "premium"
+            channel: "web"
+            amount: 100
+
+    EventResponse:
+      type: object
+      required:
+        - event_id
+        - status
+        - timestamp
+        - trace_id
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Event identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        status:
+          type: string
+          description: Processing status
+          enum: [accepted, rejected]
+          example: "accepted"
+        timestamp:
+          type: string
+          format: date-time
+          description: Response timestamp
+          example: "2025-01-26T10:00:00Z"
+        trace_id:
+          type: string
+          description: Trace identifier for debugging
+          example: "trace-123"
+
+    BatchEventResponse:
+      type: object
+      required:
+        - processed
+        - failed
+        - results
+        - trace_id
+      properties:
+        processed:
+          type: integer
+          description: Number of successfully processed events
+          example: 2
+        failed:
+          type: integer
+          description: Number of failed events
+          example: 0
+        results:
+          type: object
+          description: Detailed results
+          properties:
+            successful:
+              type: array
+              items:
+                type: object
+                properties:
+                  event_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+            failed:
+              type: array
+              items:
+                type: object
+                properties:
+                  event_id:
+                    type: string
+                    format: uuid
+                  error:
+                    type: string
+        trace_id:
+          type: string
+          description: Trace identifier for debugging
+          example: "trace-123"
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - service
+        - version
+      properties:
+        status:
+          type: string
+          description: Service health status
+          enum: [healthy, unhealthy]
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          description: Health check timestamp
+          example: "2025-01-26T10:00:00Z"
+        service:
+          type: string
+          description: Service name
+          example: "ingestion-service"
+        version:
+          type: string
+          description: Service version
+          example: "0.1.0"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - timestamp
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "Invalid event data"
+        detail:
+          type: string
+          description: Additional error details
+          example: "event_id must be a valid UUID v4"
+        trace_id:
+          type: string
+          description: Trace identifier for debugging
+          example: "trace-123"
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+          example: "2025-01-26T10:00:00Z"
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Events
+    description: Event ingestion endpoints
